@@ -2,6 +2,7 @@
 #include "k10_audio_codec.h"
 #include "display/lcd_display.h"
 #include "esp_lcd_ili9341.h"
+#include "k10_sensors.h"
 #include "led_control.h"
 #include "application.h"
 #include "button.h"
@@ -12,6 +13,7 @@
 #include "assets/lang_config.h"
 
 #include <esp_log.h>
+#include <memory>
 #include <esp_idf_version.h>
 #include <esp_lcd_panel_vendor.h>
 #include <driver/i2c_master.h>
@@ -34,6 +36,7 @@ private:
     button_driver_t* btn_b_driver_ = nullptr;
 
     CircularStrip* led_strip_;
+    std::unique_ptr<K10Sensors> sensors_;
 
     static Df_K10Board* instance_;
 
@@ -253,14 +256,26 @@ private:
     }
 
     // 物联网初始化，添加对 AI 可见设备
+    void InitializeSensors() {
+        sensors_ = std::make_unique<K10Sensors>(i2c_bus_);
+        if (!sensors_->Start()) {
+            ESP_LOGW(TAG, "No onboard sensor initialized yet; polling task keeps retrying");
+        }
+    }
+
+    // 物联网初始化，添加对 AI 可见设备
     void InitializeIot() {
         led_strip_ = new CircularStrip(BUILTIN_LED_GPIO, 3);
         new LedStripControl(led_strip_);
+        if (sensors_) {
+            sensors_->RegisterMcpTools();
+        }
     }
 
 public:
     Df_K10Board() {
         InitializeI2c();
+        InitializeSensors();
         InitializeIoExpander();
         InitializeSpi();
         InitializeIli9341Display();
